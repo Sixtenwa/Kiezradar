@@ -47,12 +47,14 @@ the bot a message in Telegram. Set `BOT_STATE_FILE` to change the default
    A private repository is possible, but its included runner minutes may not
    cover five-minute checks all month.
 2. In Telegram, create a bot with `@BotFather`, then open it and send `/start`.
-3. Add repository Actions secrets named `TELEGRAM_BOT_TOKEN` and
-   `TELEGRAM_CHAT_ID` (the chat ID can be retrieved with `--discover-chat`).
-4. In repository settings, allow the workflow to read and write repository
+3. Add a repository Actions secret named `TELEGRAM_BOT_TOKEN`.
+4. In Actions, manually run `Apartment alerts` with `discover_chat` enabled.
+   Kiezradar sends your chat ID to you in Telegram. Add it as the
+   `TELEGRAM_CHAT_ID` repository secret.
+5. In repository settings, allow the workflow to read and write repository
    contents. The workflow commits only the small de-duplication state file when
    new ads are found.
-5. Run the `Apartment alerts` workflow once manually to verify setup. Scheduled
+6. Run the `Apartment alerts` workflow once normally to verify setup. Scheduled
    runs then check about every five minutes.
 
 GitHub can delay scheduled workflows under load. Free usage limits and GitHub's
