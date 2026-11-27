@@ -241,20 +241,31 @@ def escape_html(value: str) -> str:
     return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
-def discover_chat(token: str) -> None:
+def discover_chat(token: str, notify_chat: bool = False) -> None:
     result = requests.get(f"https://api.telegram.org/bot{token}/getUpdates", timeout=20)
     result.raise_for_status()
     updates = result.json().get("result", [])
-    ids = sorted({str(update["message"]["chat"]["id"]) for update in updates if update.get("message", {}).get("chat", {}).get("id") is not None})
+    ids = [str(update["message"]["chat"]["id"]) for update in updates if update.get("message", {}).get("chat", {}).get("id") is not None]
     if not ids:
         print("Noch keine Nachricht gefunden. Öffne deinen Bot in Telegram, sende /start und führe den Befehl erneut aus.")
         return
-    print("Chat-ID(s): " + ", ".join(ids))
+    chat_id = ids[-1]
+    if notify_chat:
+        response = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": f"Kiezradar-Einrichtung: Deine Chat-ID lautet {chat_id}. Hinterlege sie in GitHub als Secret TELEGRAM_CHAT_ID."},
+            timeout=20,
+        )
+        response.raise_for_status()
+        print("Chat-ID wurde dir per Telegram geschickt.")
+        return
+    print("Chat-ID: " + chat_id)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--discover-chat", action="store_true", help="Find chat ID(s) from recent messages to this bot")
+    parser.add_argument("--notify-chat-id", action="store_true", help="Send the discovered chat ID to that Telegram chat")
     args = parser.parse_args()
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -263,7 +274,7 @@ def main() -> int:
         LOG.error("Set TELEGRAM_BOT_TOKEN")
         return 2
     if args.discover_chat:
-        discover_chat(token)
+        discover_chat(token, notify_chat=args.notify_chat_id)
         return 0
     if not chat_id:
         LOG.error("Set TELEGRAM_CHAT_ID")
