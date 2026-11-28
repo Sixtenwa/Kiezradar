@@ -57,7 +57,7 @@ ZIP_CODES = {
 }
 TARGET_PLACES = set(ZIP_CODES)
 TARGET_DISTRICTS = {
-    "Friedrichshain-Kreuzberg", "Pankow", "Mitte", "Tempelhof-Schöneberg",
+    "Friedrichshain-Kreuzberg", "Mitte", "Tempelhof-Schöneberg",
     "Charlottenburg-Wilmersdorf", "Neukölln",
 }
 
