@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -41,10 +43,42 @@ jobs:
         run: python -m apartment_bot
       - name: Save de-duplication state
         run: |
-          git add state/seen.json
-          if ! git diff --cached --quiet -- state/seen.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          seen_tmp="$(mktemp)"
+          cp state/seen.json "$seen_tmp"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git reset --hard origin/main
+            python - "$seen_tmp" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          local = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          remote_path = Path("state/seen.json")
+          try:
+              remote = json.loads(remote_path.read_text(encoding="utf-8"))
+          except (OSError, json.JSONDecodeError):
+              remote = {}
+          merged = dict(remote) if isinstance(remote, dict) else {}
+          for key, timestamp in (local.items() if isinstance(local, dict) else []):
+              if isinstance(timestamp, int) and timestamp > merged.get(key, 0):
+                  merged[key] = timestamp
+          remote_path.parent.mkdir(parents=True, exist_ok=True)
+          remote_path.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+            git add state/seen.json
+            if git diff --cached --quiet -- state/seen.json; then
+              rm -f "$seen_tmp"
+              exit 0
+            fi
             git commit -m "Update apartment alert state"
-            git push
-          fi
+            if git push origin HEAD:main; then
+              rm -f "$seen_tmp"
+              exit 0
+            fi
+          done
+          rm -f "$seen_tmp"
+          echo "Could not save the notification state after three attempts."
+          exit 1
