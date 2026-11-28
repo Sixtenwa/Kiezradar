@@ -341,6 +341,7 @@ def main() -> int:
     state_path = Path(os.getenv("BOT_STATE_FILE", "state/seen.json"))
     seen = read_state(state_path)
     now = int(time.time())
+    sent_count = 0
     for source, url in SOURCES:
         try:
             for item in fetch_source(session, source, url):
@@ -348,6 +349,8 @@ def main() -> int:
                     continue
                 send_telegram(token, chat_id, item)
                 seen[item.listing_id] = now
+                sent_count += 1
+                LOG.info("Telegram notification sent: %s (%s)", item.title, item.source)
                 time.sleep(1)
         except requests.RequestException as exc:
             LOG.warning("Could not fetch/send source %s: %s", source, exc)
@@ -357,6 +360,7 @@ def main() -> int:
     seen = {key: timestamp for key, timestamp in seen.items() if isinstance(timestamp, int) and timestamp >= now - 120 * 86400}
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(seen, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    LOG.info("New notifications sent in this run: %d", sent_count)
     return 0
 
 
