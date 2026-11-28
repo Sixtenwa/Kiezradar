@@ -103,6 +103,11 @@ def is_target_location(text: str) -> bool:
     return any(zip_code in zips for codes in ZIP_CODES.values() for zip_code in codes)
 
 
+def is_swap_listing(title: str, text: str) -> bool:
+    combined = normalize(f"{title} {text}")
+    return bool(re.search(r"\b(?:wohnungstausch|tauschwohnung|tauschboerse|tauschgesuch|tauschangebot|tausch|tausche|tauschen)\b", combined))
+
+
 def labeled_number(text: str, labels: str, unit: str) -> float | None:
     pattern = rf"(?:{labels})\s*[:\-]?\s*([\d.]+(?:,\d+)?)\s*{unit}"
     match = re.search(pattern, text, flags=re.I)
@@ -192,6 +197,8 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
             continue
         counts["cards"] += 1
         text = " ".join(card.get_text(" ", strip=True).split())
+        if is_swap_listing(title, text):
+            continue
         if not is_target_location(text):
             continue
         counts["in_area"] += 1
@@ -212,6 +219,8 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
                     area = area or extract_area(detail_text)
             except requests.RequestException as exc:
                 LOG.debug("Could not inspect Kleinanzeigen detail page %s: %s", href, exc)
+        if is_swap_listing(title, text):
+            continue
         if re.search(r"\b(?:WBS erforderlich|WBS notwendig|nur mit WBS|WBS\s*\d{2,3})\b", text, re.I):
             continue
         if rent is not None and area is not None:
