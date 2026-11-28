@@ -112,15 +112,16 @@ def labeled_number(text: str, labels: str, unit: str) -> float | None:
 def extract_rent(text: str) -> float | None:
     # Do not guess that an unlabeled price is warm rent. Kleinanzeigen often
     # exposes cold rent in the result price field.
+    amount = r"(?:ab\s*)?([\d.]+(?:,\d+)?)\s*(?:€|EUR)"
     label = re.search(
-        r"(?:Warmmiete|Gesamtmiete|Bruttomiete|Miete\s*warm)\s*[:\-]?\s*([\d.]+(?:,\d+)?)\s*(?:€|EUR)",
+        rf"(?:Warmmiete|Gesamtmiete|Bruttomiete|Miete\s*warm)\s*[:|\-]?\s*{amount}",
         text,
         flags=re.I,
     )
     if label:
         return float(label.group(1).replace(".", "").replace(",", "."))
     reverse_label = re.search(
-        r"([\d.]+(?:,\d+)?)\s*(?:€|EUR)\s*(?:Warmmiete|Gesamtmiete|Bruttomiete)",
+        rf"{amount}\s*(?:Warmmiete|Gesamtmiete|Bruttomiete)",
         text,
         flags=re.I,
     )
@@ -129,6 +130,12 @@ def extract_rent(text: str) -> float | None:
     # Some private ads write the amount followed by an explicit "warm" marker.
     marker = re.search(r"([\d.]+(?:,\d+)?)\s*(?:€|EUR)\s*(?:warm|Warmmiete|inkl(?:usive)?\.?\s*Nebenkosten)", text, flags=re.I)
     return float(marker.group(1).replace(".", "").replace(",", ".")) if marker else None
+
+
+def extract_gesobau_rent(text: str) -> float | None:
+    """GESOBAU's result cards show the total rent without a text label."""
+    match = re.search(r"(?<![\d.,])([\d.]+,\d{2})\s*€", text)
+    return float(match.group(1).replace(".", "").replace(",", ".")) if match else None
 
 
 def extract_area(text: str) -> float | None:
@@ -161,42 +168,65 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
     response.raise_for_status()
     soup = BeautifulSoup(response.text, "html.parser")
     candidates: dict[str, Listing] = {}
+    visited_links: set[str] = set()
+    counts = {"links": 0, "cards": 0, "in_area": 0, "with_rent_area": 0, "matching": 0}
     for anchor in soup.select("a[href]"):
         href = urljoin(url, anchor.get("href", ""))
         if urlparse(href).scheme not in {"http", "https"} or not urlparse(href).netloc:
             continue
-        title = " ".join(anchor.get_text(" ", strip=True).split())
-        if len(title) < 8 or not any(term in normalize(title) for term in ("wohnung", "wohnen", "zimmer", "apartment", "miet")):
+        if href in visited_links:
             continue
+        visited_links.add(href)
+        counts["links"] += 1
+        title = " ".join(anchor.get_text(" ", strip=True).split())
         card = None
         for parent in anchor.parents:
             class_text = " ".join(parent.get("class", [])) if hasattr(parent, "get") else ""
             candidate_text = " ".join(parent.get_text(" ", strip=True).split()) if hasattr(parent, "get_text") else ""
-            if (getattr(parent, "name", None) in {"article", "li"} or re.search(r"aditem|listing|result|offer-card", class_text, re.I)) and 80 < len(candidate_text) < 1500:
+            if len(candidate_text) > 1600:
+                break
+            if len(candidate_text) >= 50 and extract_area(candidate_text) is not None and "€" in candidate_text:
                 card = parent
                 break
         if card is None:
-            card = anchor
-            for _ in range(4):
-                if card.parent is None:
-                    break
-                card = card.parent
-                candidate_text = " ".join(card.get_text(" ", strip=True).split())
-                if len(candidate_text) > 80 and len(candidate_text) < 1000:
-                    break
+            continue
+        counts["cards"] += 1
         text = " ".join(card.get_text(" ", strip=True).split())
         if not is_target_location(text):
             continue
+        counts["in_area"] += 1
         if re.search(r"\b(?:WBS erforderlich|WBS notwendig|nur mit WBS|WBS\s*\d{2,3})\b", text, re.I):
             continue
         rent = extract_rent(text)
+        if rent is None and source == "GESOBAU":
+            rent = extract_gesobau_rent(text)
         area = extract_area(text)
+        if source == "Kleinanzeigen" and (rent is None or area is None):
+            try:
+                detail_response = session.get(href, headers=HEADERS, timeout=20)
+                detail_response.raise_for_status()
+                detail_soup = BeautifulSoup(detail_response.text, "html.parser")
+                detail_text = " ".join(detail_soup.get_text(" ", strip=True).split())
+                # Never treat a per-room price as the whole apartment's rent.
+                if not re.search(r"\b(?:pro\s+Zimmer|je\s+Zimmer|Zimmermiete)\b", detail_text, re.I):
+                    rent = rent or extract_rent(detail_text)
+                    area = area or extract_area(detail_text)
+                    if not is_target_location(text):
+                        text = detail_text
+            except requests.RequestException as exc:
+                LOG.debug("Could not inspect Kleinanzeigen detail page %s: %s", href, exc)
+        if rent is not None and area is not None:
+            counts["with_rent_area"] += 1
         if rent is None or area is None or rent > MAX_WARM_RENT or area < MIN_AREA:
             continue
-        key = listing_id(href, title, text)
+        heading = card.find(["h1", "h2", "h3", "h4"])
+        card_title = " ".join(heading.get_text(" ", strip=True).split()) if heading else title
+        if len(card_title) < 5 or len(card_title) > 180:
+            card_title = text[:160]
+        key = listing_id(href, card_title, text)
         candidates[key] = Listing(
             source=source,
-            title=title[:180],
+            title=card_title[:180],
             url=href,
             text=text[:1200],
             location=extract_location(text),
@@ -204,7 +234,8 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
             area=area,
             listing_id=key,
         )
-    LOG.info("%s: %d matching ads", source, len(candidates))
+    counts["matching"] = len(candidates)
+    LOG.info("%s: %d links, %d listing cards, %d in target area, %d with rent+area, %d matching", source, counts["links"], counts["cards"], counts["in_area"], counts["with_rent_area"], counts["matching"])
     return list(candidates.values())
 
 
