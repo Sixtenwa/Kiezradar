@@ -70,6 +70,7 @@ SOURCES = [
     ("WBM", "https://www.wbm.de/wohnungen-berlin/angebote"),
     ("Vonovia / Deutsche Wohnen", "https://www.vonovia.de/meine-stadt/wohnungen-in-berlin"),
     ("Kleinanzeigen", "https://www.kleinanzeigen.de/s-wohnung-mieten/berlin/wohnung-mieten/k0c203l3331"),
+    ("WG-Gesucht", "https://www.wg-gesucht.de/wohnungen-in-Berlin.8.2.1.0.html"),
 ]
 
 
@@ -107,6 +108,11 @@ def is_target_location(text: str) -> bool:
 def is_swap_listing(title: str, text: str) -> bool:
     combined = normalize(f"{title} {text}")
     return bool(re.search(r"\b(?:wohnungstausch|tauschwohnung|tauschboerse|tauschgesuch|tauschangebot|tausch|tausche|tauschen)\b", combined))
+
+
+def is_part_time_listing(title: str, text: str) -> bool:
+    combined = normalize(f"{title} {text}")
+    return bool(re.search(r"\b(?:pendlerwohnung|teilzeit nur|(?:ca )?\d+ tage(?: berlin)? monat)\b", combined))
 
 
 def labeled_number(text: str, labels: str, unit: str) -> float | None:
@@ -212,7 +218,7 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
             continue
         counts["cards"] += 1
         text = " ".join(card.get_text(" ", strip=True).split())
-        if is_swap_listing(title, text):
+        if is_swap_listing(title, text) or is_part_time_listing(title, text):
             continue
         if not is_target_location(text):
             continue
@@ -221,7 +227,7 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
         if rent is None and source == "GESOBAU":
             rent = extract_gesobau_rent(text)
         area = extract_area(text)
-        if source == "Kleinanzeigen" and (rent is None or area is None):
+        if source in {"Kleinanzeigen", "WG-Gesucht"} and (rent is None or area is None):
             try:
                 detail_response = session.get(href, headers=HEADERS, timeout=20)
                 detail_response.raise_for_status()
@@ -234,7 +240,7 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
                     area = area or extract_area(detail_text)
             except requests.RequestException as exc:
                 LOG.debug("Could not inspect Kleinanzeigen detail page %s: %s", href, exc)
-        if is_swap_listing(title, text):
+        if is_swap_listing(title, text) or is_part_time_listing(title, text):
             continue
         if re.search(r"\b(?:WBS erforderlich|WBS notwendig|nur mit WBS|WBS\s*\d{2,3})\b", text, re.I):
             continue
