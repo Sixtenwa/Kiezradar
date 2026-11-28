@@ -195,8 +195,6 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
         if not is_target_location(text):
             continue
         counts["in_area"] += 1
-        if re.search(r"\b(?:WBS erforderlich|WBS notwendig|nur mit WBS|WBS\s*\d{2,3})\b", text, re.I):
-            continue
         rent = extract_rent(text)
         if rent is None and source == "GESOBAU":
             rent = extract_gesobau_rent(text)
@@ -207,14 +205,15 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
                 detail_response.raise_for_status()
                 detail_soup = BeautifulSoup(detail_response.text, "html.parser")
                 detail_text = " ".join(detail_soup.get_text(" ", strip=True).split())
+                text = detail_text
                 # Never treat a per-room price as the whole apartment's rent.
                 if not re.search(r"\b(?:pro\s+Zimmer|je\s+Zimmer|Zimmermiete)\b", detail_text, re.I):
                     rent = rent or extract_rent(detail_text)
                     area = area or extract_area(detail_text)
-                    if not is_target_location(text):
-                        text = detail_text
             except requests.RequestException as exc:
                 LOG.debug("Could not inspect Kleinanzeigen detail page %s: %s", href, exc)
+        if re.search(r"\b(?:WBS erforderlich|WBS notwendig|nur mit WBS|WBS\s*\d{2,3})\b", text, re.I):
+            continue
         if rent is not None and area is not None:
             counts["with_rent_area"] += 1
         if rent is None or area is None or rent > MAX_WARM_RENT or area < MIN_AREA:
