@@ -58,8 +58,6 @@ SOURCES = [
     ("STADT UND LAND", "https://www.stadtundland.de/wohnungssuche"),
     ("WBM", "https://www.wbm.de/wohnungen-berlin/angebote"),
     ("Vonovia / Deutsche Wohnen", "https://www.vonovia.de/meine-stadt/wohnungen-in-berlin"),
-    ("Kleinanzeigen", "https://www.kleinanzeigen.de/s-wohnung-mieten/berlin/wohnung-mieten/k0c203l3331"),
-    ("WG-Gesucht", "https://www.wg-gesucht.de/wohnungen-in-Berlin.8.2.1.0.html"),
 ]
 
 
