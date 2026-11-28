@@ -10,7 +10,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote_plus, urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -83,6 +83,7 @@ class Listing:
     rent: float
     area: float
     listing_id: str
+    map_query: str
 
 
 def normalize(value: str) -> str:
@@ -159,6 +160,20 @@ def extract_location(text: str) -> str:
     return "Berlin (Ortsteil aus Anzeige)"
 
 
+def extract_map_query(text: str, location: str) -> str:
+    # Prefer a street address from the listing. If none is published, use the
+    # matching Ortsteil/postcode so the map still opens near the apartment.
+    address = re.search(
+        r"\b([\wÄÖÜäöüß.'-]+(?:\s+[\wÄÖÜäöüß.'-]+){0,4}\s+(?:straße|str\.|weg|platz|allee|damm|ufer|chaussee|ring|gasse|stieg|steig|promenade)\s+\d+[a-z]?(?:\s*,?\s*\d{5}\s+Berlin(?:\s*/\s*[\wÄÖÜäöüß-]+)?)?)",
+        text,
+        flags=re.I,
+    )
+    query = address.group(1).strip() if address else f"{location}, Berlin"
+    if "berlin" not in normalize(query):
+        query += ", Berlin"
+    return f"https://www.google.com/maps/search/?api=1&query={quote_plus(query)}"
+
+
 def listing_id(url: str, title: str, text: str) -> str:
     path = urlparse(url).path.rstrip("/")
     match = re.search(r"(?:angebote|expose|exposee|immobilie|anzeige|wohnung)[/-]?([0-9]{5,})", path, re.I)
@@ -232,15 +247,17 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
         if len(card_title) < 5 or len(card_title) > 180:
             card_title = text[:160]
         key = listing_id(href, card_title, text)
+        location = extract_location(text)
         candidates[key] = Listing(
             source=source,
             title=card_title[:180],
             url=href,
             text=text[:1200],
-            location=extract_location(text),
+            location=location,
             rent=rent,
             area=area,
             listing_id=key,
+            map_query=extract_map_query(text, location),
         )
     counts["matching"] = len(candidates)
     LOG.info("%s: %d links, %d listing cards, %d in target area, %d with rent+area, %d matching", source, counts["links"], counts["cards"], counts["in_area"], counts["with_rent_area"], counts["matching"])
@@ -264,6 +281,7 @@ def send_telegram(token: str, chat_id: str, item: Listing) -> None:
         f"📍 {escape_html(item.location)} · {item.area:g} m²\n"
         f"💶 {item.rent:.2f} € warm\n"
         f"🔎 {escape_html(item.source)}\n"
+        f"<a href=\"{escape_html(item.map_query)}\">📍 In Google Maps öffnen</a>\n"
         f"<a href=\"{escape_html(item.url)}\">Anzeige öffnen</a>"
     )
     response = requests.post(
