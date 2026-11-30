@@ -12,16 +12,16 @@ five-minute schedule. Scheduled runs are best-effort, not a real-time guarantee.
 - Include the requested Berlin districts and all their subdistricts, plus
   Prenzlauer Berg (the only requested part of Pankow)
 - Exclude listings that require a WBS
-- Sources: direct public listing pages of all six Berlin state-owned companies,
-  Vonovia (including Deutsche Wohnen listings where published there), and
-  Kleinanzeigen
+- Sources: degewo, GESOBAU, Gewobag, HOWOGE, WBM, and Vonovia (including
+  Deutsche Wohnen listings where published there)
 
-The shared inberlinwohnen portal currently rejects automated requests, so the
-bot checks the six companies' own listing pages directly. The scraper only
-reports an ad when its listing page provides enough location,
-rent, and area information to apply the filters. It does not log into sites,
-solve CAPTCHAs, or bypass access controls. Sites may change their pages or block
-automated requests; check the workflow log if a source stops returning ads.
+The bot does not automatically query STADT UND LAND: its legal notice prohibits
+automated requests to its site. Kleinanzeigen also prohibits automated
+crawlers and scrapers without express written consent. Use those sites' own
+alerts or your existing apps for those sources. The shared inberlinwohnen
+portal currently rejects automated requests. Other sources may change their
+pages or block automated requests; check the workflow log if a source stops
+returning ads.
 
 ## Run locally
 
