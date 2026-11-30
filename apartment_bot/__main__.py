@@ -82,17 +82,15 @@ def normalize(value: str) -> str:
 
 def is_target_location(text: str) -> bool:
     normalized = normalize(text)
-    # Ortsteil names are the most precise signal. Include compound district names
-    # for listings that do not expose the Ortsteil.
+    # Match whole place names only: substring matching "Mitte" also matches
+    # words such as "unmittelbarer", which caused out-of-area false positives.
     for place in TARGET_PLACES:
-        if normalize(place) in normalized:
+        if re.search(rf"\b{re.escape(normalize(place))}\b", normalized):
             return True
-    if any(normalize(district) in normalized for district in TARGET_DISTRICTS):
+    if any(re.search(rf"\b{re.escape(normalize(district))}\b", normalized) for district in TARGET_DISTRICTS):
         return True
     zips = set(re.findall(r"\b\d{5}\b", text))
     return any(zip_code in zips for codes in ZIP_CODES.values() for zip_code in codes)
-
-
 def is_swap_listing(title: str, text: str) -> bool:
     combined = normalize(f"{title} {text}")
     return bool(re.search(r"\b(?:wohnungstausch|tauschwohnung|tauschboerse|tauschgesuch|tauschangebot|tausch|tausche|tauschen)\b", combined))
@@ -145,15 +143,14 @@ def extract_area(text: str) -> float | None:
 
 def extract_location(text: str) -> str:
     # Return a short matching place/postcode string for the Telegram card.
+    normalized = normalize(text)
     for place in sorted(TARGET_PLACES, key=len, reverse=True):
-        if normalize(place) in normalize(text):
+        if re.search(rf"\b{re.escape(normalize(place))}\b", normalized):
             return place.title()
     for match in re.finditer(r"\b\d{5}\b", text):
         if is_target_location(match.group(0)):
             return match.group(0)
     return "Berlin (Ortsteil aus Anzeige)"
-
-
 def extract_map_query(text: str, location: str) -> str:
     # Prefer a street address from the listing. If none is published, use the
     # matching Ortsteil/postcode so the map still opens near the apartment.
