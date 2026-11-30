@@ -12,8 +12,8 @@ five-minute schedule. Scheduled runs are best-effort, not a real-time guarantee.
 - Include the requested Berlin districts and all their subdistricts, plus
   Prenzlauer Berg (the only requested part of Pankow)
 - Exclude listings that require a WBS
-- Sources: degewo, GESOBAU, Gewobag, HOWOGE, WBM, and Vonovia (including
-  Deutsche Wohnen listings where published there)
+- Sources: degewo, GESOBAU, Gewobag, HOWOGE, WBM, Vonovia (including
+  Deutsche Wohnen listings where published there), and Adler Group
 
 The bot does not automatically query STADT UND LAND: its legal notice prohibits
 automated requests to its site. Kleinanzeigen also prohibits automated
