@@ -201,20 +201,26 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
             if len(candidate_text) >= 50 and extract_area(candidate_text) is not None and "€" in candidate_text:
                 card = parent
                 break
-        if card is None:
+        # degewo result cards can omit price and area even though the detail page
+        # contains complete data. Keep detail links as candidates and inspect them.
+        is_degewo_detail = source == "degewo" and "/immosuche/details/" in urlparse(href).path
+        if card is None and not is_degewo_detail:
             continue
-        counts["cards"] += 1
-        text = " ".join(card.get_text(" ", strip=True).split())
+        if card is not None:
+            counts["cards"] += 1
+            text = " ".join(card.get_text(" ", strip=True).split())
+        else:
+            text = title
         if is_swap_listing(title, text) or is_part_time_listing(title, text):
             continue
-        if not is_target_location(text):
+        if not is_target_location(f"{title} {text}"):
             continue
         counts["in_area"] += 1
         rent = extract_rent(text)
         if rent is None and source == "GESOBAU":
             rent = extract_gesobau_rent(text)
         area = extract_area(text)
-        if source in {"Kleinanzeigen", "WG-Gesucht"} and (rent is None or area is None):
+        if (source in {"Kleinanzeigen", "WG-Gesucht"} or is_degewo_detail) and (rent is None or area is None):
             try:
                 detail_response = session.get(href, headers=HEADERS, timeout=20)
                 detail_response.raise_for_status()
@@ -319,15 +325,16 @@ def main() -> int:
     args = parser.parse_args()
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(message)s")
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    configured_chat_ids = os.getenv("TELEGRAM_CHAT_IDS", "").strip() or os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    chat_ids = list(dict.fromkeys(value.strip() for value in configured_chat_ids.split(",") if value.strip()))
     if not token:
         LOG.error("Set TELEGRAM_BOT_TOKEN")
         return 2
     if args.discover_chat:
         discover_chat(token, notify_chat=args.notify_chat_id)
         return 0
-    if not chat_id:
-        LOG.error("Set TELEGRAM_CHAT_ID")
+    if not chat_ids:
+        LOG.error("Set TELEGRAM_CHAT_IDS or TELEGRAM_CHAT_ID")
         return 2
 
     session = requests.Session()
@@ -340,7 +347,8 @@ def main() -> int:
             for item in fetch_source(session, source, url):
                 if item.listing_id in seen:
                     continue
-                send_telegram(token, chat_id, item)
+                for recipient_chat_id in chat_ids:
+                    send_telegram(token, recipient_chat_id, item)
                 seen[item.listing_id] = now
                 sent_count += 1
                 LOG.info("Telegram notification sent: %s (%s)", item.title, item.source)
