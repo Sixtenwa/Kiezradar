@@ -71,6 +71,7 @@ class Listing:
     rent: float
     area: float
     listing_id: str
+    legacy_id: str
     map_query: str
 
 
@@ -167,13 +168,23 @@ def extract_map_query(text: str, location: str) -> str:
     return f"https://www.google.com/maps/search/?api=1&query={quote_plus(query)}"
 
 
-def listing_id(url: str, title: str, text: str) -> str:
+def legacy_listing_id(url: str, title: str, text: str) -> str:
     path = urlparse(url).path.rstrip("/")
     match = re.search(r"(?:angebote|expose|exposee|immobilie|anzeige|wohnung)[/-]?([0-9]{5,})", path, re.I)
     if match:
         return f"{urlparse(url).netloc}:{match.group(1)}"
     digest = hashlib.sha256(f"{path}|{title}|{text[:160]}".encode("utf-8")).hexdigest()[:20]
     return f"{urlparse(url).netloc}:{digest}"
+
+
+def listing_id(url: str, title: str, text: str) -> str:
+    path = urlparse(url).path.rstrip("/")
+    # Gewobag uses object codes such as 0100-01607-1302-0509 in its detail URL.
+    # Repeated cards can carry different query strings or surrounding text.
+    match = re.search(r"/(?:mietangebote|angebote)/((?:[0-9]{4,}-){2,}[0-9]{3,})/?$", path, re.I)
+    if match:
+        return f"{urlparse(url).netloc}:{match.group(1)}"
+    return legacy_listing_id(url, title, text)
 
 
 def fetch_source(session: requests.Session, source: str, url: str) -> list[Listing]:
@@ -246,6 +257,7 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
         if len(card_title) < 5 or len(card_title) > 180:
             card_title = text[:160]
         key = listing_id(href, card_title, text)
+        legacy_key = legacy_listing_id(href, card_title, text)
         location = extract_location(text)
         candidates[key] = Listing(
             source=source,
@@ -256,6 +268,7 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
             rent=rent,
             area=area,
             listing_id=key,
+            legacy_id=legacy_key,
             map_query=extract_map_query(text, location),
         )
     counts["matching"] = len(candidates)
@@ -345,11 +358,13 @@ def main() -> int:
     for source, url in SOURCES:
         try:
             for item in fetch_source(session, source, url):
-                if item.listing_id in seen:
+                if item.listing_id in seen or item.legacy_id in seen:
                     continue
                 for recipient_chat_id in chat_ids:
                     send_telegram(token, recipient_chat_id, item)
                 seen[item.listing_id] = now
+                if item.legacy_id != item.listing_id:
+                    seen[item.legacy_id] = now
                 sent_count += 1
                 LOG.info("Telegram notification sent: %s (%s)", item.title, item.source)
                 time.sleep(1)
