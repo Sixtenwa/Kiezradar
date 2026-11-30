@@ -213,7 +213,7 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
             text = title
         if is_swap_listing(title, text) or is_part_time_listing(title, text):
             continue
-        if not is_target_location(f"{title} {text}"):
+        if not is_target_location(f"{title} {text} {href}"):
             continue
         counts["in_area"] += 1
         rent = extract_rent(text)
