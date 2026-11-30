@@ -57,6 +57,7 @@ SOURCES = [
     ("HOWOGE", "https://www.howoge.de/immobiliensuche/wohnungssuche.html"),
     ("WBM", "https://www.wbm.de/wohnungen-berlin/angebote"),
     ("Vonovia / Deutsche Wohnen", "https://www.vonovia.de/meine-stadt/wohnungen-in-berlin"),
+    ("Adler Group", "https://www.adler-group.com/suche/wohnung"),
 ]
 
 
