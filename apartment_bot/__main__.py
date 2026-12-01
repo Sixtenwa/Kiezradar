@@ -56,6 +56,7 @@ SOURCES = [
     ("Gewobag", "https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/?objekttyp%5B0%5D=wohnung"),
     ("HOWOGE", "https://www.howoge.de/immobiliensuche/wohnungssuche.html"),
     ("WBM", "https://www.wbm.de/wohnungen-berlin/angebote"),
+    ("Stadt und Land", "https://www.stadtundland.de/wohnungssuche?district=all"),
     ("Vonovia / Deutsche Wohnen", "https://www.vonovia.de/meine-stadt/wohnungen-in-berlin"),
     ("Adler Group", "https://www.adler-group.com/suche/wohnung"),
 ]
