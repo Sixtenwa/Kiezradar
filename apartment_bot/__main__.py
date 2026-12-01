@@ -14,6 +14,8 @@ from urllib.parse import quote_plus, urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 LOG = logging.getLogger("apartment_bot")
 HEADERS = {
@@ -56,7 +58,6 @@ SOURCES = [
     ("Gewobag", "https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/?objekttyp%5B0%5D=wohnung"),
     ("HOWOGE", "https://www.howoge.de/immobiliensuche/wohnungssuche.html"),
     ("WBM", "https://www.wbm.de/wohnungen-berlin/angebote"),
-    ("Stadt und Land", "https://www.stadtundland.de/wohnungssuche?district=all"),
     ("Vonovia / Deutsche Wohnen", "https://www.vonovia.de/meine-stadt/wohnungen-in-berlin"),
     ("Adler Group", "https://www.adler-group.com/suche/wohnung"),
 ]
@@ -298,6 +299,11 @@ def read_state(path: Path) -> dict[str, int]:
         return {}
 
 
+def write_state(path: Path, state: dict[str, int]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+
+
 def send_telegram(token: str, chat_id: str, item: Listing) -> None:
     message = (
         f"🏠 <b>{escape_html(item.title)}</b>\n"
@@ -362,6 +368,18 @@ def main() -> int:
         return 2
 
     session = requests.Session()
+    retry = Retry(
+        total=2,
+        connect=2,
+        read=2,
+        status=2,
+        backoff_factor=0.5,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}),
+        respect_retry_after_header=True,
+    )
+    session.mount("https://", HTTPAdapter(max_retries=retry))
+    session.mount("http://", HTTPAdapter(max_retries=retry))
     state_path = Path(os.getenv("BOT_STATE_FILE", "state/seen.json"))
     seen = read_state(state_path)
     now = int(time.time())
@@ -372,13 +390,20 @@ def main() -> int:
                 if item.listing_id in seen or item.legacy_id in seen:
                     continue
                 for recipient_chat_id in chat_ids:
+                    recipient_key = f"recipient:{recipient_chat_id}:{item.listing_id}"
+                    if recipient_key in seen:
+                        continue
                     send_telegram(token, recipient_chat_id, item)
+                    seen[recipient_key] = now
+                    write_state(state_path, seen)
+                    LOG.info("Telegram notification sent to configured chat: %s (%s)", item.title, item.source)
+                    time.sleep(1)
+                # Retain shared keys for compatibility with the existing state
+                # file and so completed listings are skipped before recipient checks.
                 seen[item.listing_id] = now
                 if item.legacy_id != item.listing_id:
                     seen[item.legacy_id] = now
                 sent_count += 1
-                LOG.info("Telegram notification sent: %s (%s)", item.title, item.source)
-                time.sleep(1)
         except requests.RequestException as exc:
             LOG.warning("Could not fetch/send source %s: %s", source, exc)
         except Exception:
