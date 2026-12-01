@@ -193,8 +193,21 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
     counts = {"links": 0, "cards": 0, "in_area": 0, "with_rent_area": 0, "matching": 0}
     for anchor in soup.select("a[href]"):
         href = urljoin(url, anchor.get("href", ""))
-        if urlparse(href).scheme not in {"http", "https"} or not urlparse(href).netloc:
+        parsed_href = urlparse(href)
+        if parsed_href.scheme not in {"http", "https"} or not parsed_href.netloc:
             continue
+        # Some Gewobag cards wrap their gallery photos in links. Those links
+        # were mistaken for separate ads, producing duplicate alerts whose
+        # "Anzeige öffnen" target was an image. Only accept Gewobag detail URLs.
+        if source == "Gewobag" and not re.search(
+            r"/(?:mietangebote|angebote)/(?:[0-9]{4,}-){2,}[0-9]{3,}/?$",
+            parsed_href.path,
+            re.I,
+        ):
+            continue
+        if re.search(r"\\.(?:jpe?g|png|gif|webp|avif|svg)(?:$)", parsed_href.path, re.I):
+            continue
+        href = parsed_href._replace(fragment="").geturl()
         if href in visited_links:
             continue
         visited_links.add(href)
