@@ -70,6 +70,7 @@ class Listing:
     url: str
     text: str
     location: str
+    address: str | None
     rent: float
     area: float
     listing_id: str
@@ -153,20 +154,23 @@ def extract_location(text: str) -> str:
         if is_target_location(match.group(0)):
             return match.group(0)
     return "Berlin (Ortsteil aus Anzeige)"
-def extract_map_query(text: str, location: str) -> str:
-    # Prefer a street address from the listing. If none is published, use the
-    # matching Ortsteil/postcode so the map still opens near the apartment.
-    address = re.search(
-        r"\b([\wÄÖÜäöüß.'-]+(?:\s+[\wÄÖÜäöüß.'-]+){0,4}\s+(?:straße|str\.|weg|platz|allee|damm|ufer|chaussee|ring|gasse|stieg|steig|promenade)\s+\d+[a-z]?(?:\s*,?\s*\d{5}\s+Berlin(?:\s*/\s*[\wÄÖÜäöüß-]+)?)?)",
+def extract_address(text: str) -> str | None:
+    # Expose an address only when the listing itself contains a street name
+    # followed by a house number. Do not infer a street from the Ortsteil.
+    match = re.search(
+        r"\b([\wÄÖÜäöüß.'-]+(?:\s+[\wÄÖÜäöüß.'-]+){0,4}\s+(?:straße|strasse|str\.?|weg|platz|allee|damm|ufer|chaussee|ring|gasse|stieg|steig|promenade)\s+\d+[a-z]?(?:[-/]\d+[a-z]?)?(?:\s*,?\s*\d{5}\s+Berlin(?:\s*/\s*[\wÄÖÜäöüß-]+)?)?)",
         text,
         flags=re.I,
     )
-    query = address.group(1).strip() if address else f"{location}, Berlin"
+    return match.group(1).strip() if match else None
+
+
+def extract_map_query(text: str, location: str) -> str:
+    address = extract_address(text)
+    query = address or f"{location}, Berlin"
     if "berlin" not in normalize(query):
         query += ", Berlin"
     return f"https://www.google.com/maps/search/?api=1&query={quote_plus(query)}"
-
-
 def legacy_listing_id(url: str, title: str, text: str) -> str:
     path = urlparse(url).path.rstrip("/")
     match = re.search(r"(?:angebote|expose|exposee|immobilie|anzeige|wohnung)[/-]?([0-9]{5,})", path, re.I)
@@ -277,6 +281,7 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
             url=href,
             text=text[:1200],
             location=location,
+            address=extract_address(text),
             rent=rent,
             area=area,
             listing_id=key,
@@ -307,7 +312,7 @@ def write_state(path: Path, state: dict[str, int]) -> None:
 def send_telegram(token: str, chat_id: str, item: Listing) -> None:
     message = (
         f"🏠 <b>{escape_html(item.title)}</b>\n"
-        f"📍 {escape_html(item.location)} · {item.area:g} m²\n"
+        f"📍 {escape_html(item.address or item.location)} · {item.area:g} m²\n"
         f"💶 {item.rent:.2f} € warm\n"
         f"🔎 {escape_html(item.source)}\n"
         f"<a href=\"{escape_html(item.map_query)}\">📍 In Google Maps öffnen</a>\n"
