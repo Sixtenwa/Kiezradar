@@ -278,13 +278,30 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
         key = listing_id(href, card_title, text)
         legacy_key = legacy_listing_id(href, card_title, text)
         location = extract_location(text)
+        address = extract_address(text)
+        if address:
+            LOG.debug("%s: address found on listing card: %s", source, address)
+        else:
+            # Several providers show only the Ortsteil on result cards and put
+            # the street address on the individual listing page. Inspect only
+            # listings that already passed all user filters.
+            try:
+                detail_response = session.get(href, headers=HEADERS, timeout=12)
+                detail_response.raise_for_status()
+                detail_soup = BeautifulSoup(detail_response.text, "html.parser")
+                detail_text = " ".join(detail_soup.get_text(" ", strip=True).split())
+                address = extract_address(detail_text)
+                if address:
+                    LOG.info("%s: exact address found on detail page: %s", source, address)
+            except requests.RequestException as exc:
+                LOG.debug("%s: could not read detail page for address: %s", source, exc)
         candidates[key] = Listing(
             source=source,
             title=card_title[:180],
             url=href,
             text=text[:1200],
             location=location,
-            address=extract_address(text),
+            address=address,
             rent=rent,
             area=area,
             listing_id=key,
