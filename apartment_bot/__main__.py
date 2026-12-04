@@ -160,7 +160,7 @@ def extract_address(text: str) -> str | None:
     labeled = re.search(r"\b(?:adresse|anschrift)\s*[:\-]?\s*(.+)", text, flags=re.I)
     address_text = labeled.group(1) if labeled else text
     match = re.search(
-        r"\b([\wÄÖÜäöüß.'-]+(?:\s+[\wÄÖÜäöüß.'-]+){0,4}\s+(?:straße|strasse|str\.?|weg|platz|allee|damm|ufer|chaussee|ring|gasse|stieg|steig|promenade)\s+\d+[a-z]?(?:[-/]\d+[a-z]?)?(?:\s*,?\s*\d{5}\s+Berlin)?)(?=$|[,;])",
+        r"\b([\wÄÖÜäöüß.'-]+(?:\s+[\wÄÖÜäöüß.'-]+){0,4}\s+(?:straße|strasse|str\.?|weg|platz|allee|damm|ufer|chaussee|ring|gasse|stieg|steig|promenade)\s+\d+[a-z]?(?:[-/]\d+[a-z]?)?(?:\s*,?\s*\d{5}\s+Berlin)?)(?=$|[,;/])",
         address_text,
         flags=re.I,
     )
