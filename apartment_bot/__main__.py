@@ -58,6 +58,9 @@ SOURCES = [
     ("Gewobag", "https://www.gewobag.de/fuer-mietinteressentinnen/mietangebote/?objekttyp%5B0%5D=wohnung"),
     ("HOWOGE", "https://www.howoge.de/immobiliensuche/wohnungssuche.html"),
     ("WBM", "https://www.wbm.de/wohnungen-berlin/angebote"),
+    ("HomesK", "https://www.homesk.de/Rent/RentalFlats"),
+    ("Living in Berlin", "https://www.livinginberlin.de/blog/angebote/mieten"),
+    ("Covivio", "https://www.covivio.immo/wohnen/immobilie-finden/"),
     ("Vonovia / Deutsche Wohnen", "https://www.vonovia.de/meine-stadt/wohnungen-in-berlin"),
     ("Adler Group", "https://www.adler-group.com/suche/wohnung"),
 ]
@@ -250,7 +253,7 @@ def fetch_source(session: requests.Session, source: str, url: str) -> list[Listi
         if rent is None and source == "GESOBAU":
             rent = extract_gesobau_rent(text)
         area = extract_area(text)
-        if (source in {"Kleinanzeigen", "WG-Gesucht"} or is_degewo_detail) and (rent is None or area is None):
+        if (source in {"Kleinanzeigen", "WG-Gesucht", "Living in Berlin", "Covivio"} or is_degewo_detail) and (rent is None or area is None):
             try:
                 detail_response = session.get(href, headers=HEADERS, timeout=20)
                 detail_response.raise_for_status()
