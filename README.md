@@ -12,8 +12,9 @@ five-minute schedule. Scheduled runs are best-effort, not a real-time guarantee.
 - Include the requested Berlin districts and all their subdistricts, plus
   Prenzlauer Berg (the only requested part of Pankow)
 - Exclude listings that require a WBS
-- Sources: degewo, GESOBAU, Gewobag, HOWOGE, WBM, Vonovia (including
-  Deutsche Wohnen listings where published there), and Adler Group
+- Sources: degewo, GESOBAU, Gewobag, HOWOGE, WBM, HomesK,
+  Living in Berlin, Covivio, Vonovia (including Deutsche Wohnen listings where
+  published there), and Adler Group
 
 The bot does not automatically query STADT UND LAND: its legal notice prohibits
 automated requests to its site. Kleinanzeigen also prohibits automated
@@ -67,5 +68,6 @@ The first version uses public search/list pages. It may miss ads that are only
 available after account login, not shown in a search result, or published in a
 format the parser cannot read. Kleinanzeigen sometimes displays asking prices
 without identifying whether they are warm rents; those ads are omitted unless
-the page clearly labels a total/warm rent. This avoids treating cold rent as
-the €800 warm-rent ceiling.
+the page clearly labels a total/warm rent. For Living in Berlin and Covivio,
+matching listing detail pages are inspected when the overview omits total rent.
+This avoids treating cold rent as the €800 warm-rent ceiling.
